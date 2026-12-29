@@ -1,0 +1,47 @@
+{
+  "name": "Mirrorz",
+  "manufacturer": "GreasyCratez",
+  "version": "0.1.0",
+  "sdk-version": "1.2",
+  "format": "vst2",
+  "kind": "effect",
+  "uid": "Mrrz",
+  "numInputs": 2,
+  "numOutputs": 2,
+  "category": "Effect",
+  "shortName": "MIRRORZ",
+  "knobs": [
+    {
+      "parameter": 2,
+      "label": "Amount"
+    },
+    {
+      "parameter": 5,
+      "label": "Anim"
+    },
+    {
+      "parameter": 1,
+      "label": "Mix"
+    }
+  ],
+  "shiftKnobs": [
+    {
+      "parameter": 3,
+      "label": "Mode"
+    },
+    {
+      "parameter": 4,
+      "label": "Voices"
+    },
+    {
+      "parameter": 11,
+      "label": "Width"
+    }
+  ],
+  "file32": "VST/mirrorz-arm32.so",
+  "file64": "VST/mirrorz-arm64.so",
+  "description": "Mirrored pitch shifter: one voice up, one down",
+  "author": "GreasyCratez",
+  "url": "https://greasy.wtf",
+  "license": "MIT"
+}
