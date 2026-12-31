@@ -182,7 +182,13 @@ int main()
           u.mode = Shift; e.prepare(sr); Out q = run(e, u, x, x, 48); float n = 0; for (float v : q.st) n = std::max(n, v);
           std::printf("  Animate %3.0f: largest bend, Detune %.2f st, Shift %.2f st\n", an * 100, m, n); if (an == 0) check(m == 0 && n == 0, "Animate 0: no bend"); else check(n < m, "Shift bends less"); }
         Settings h; h.animate = .7f; h.amount = 0; e.prepare(sr); Out p = run(e, h, x, x, 48, [](size_t at, Settings& z) { z.hold = at >= size_t(.53f * sr); });
-        check(p.env[2000] > .2f && std::fabs(p.st[2000] - p.st[700]) < .01f, "Hold freezes the bend where it is");
+        check(p.env[700] > .2f && p.env[2000] >= p.env[700] && p.env.back() == p.env[2000], "Hold after a hit: the push stays");
+        e.prepare(sr); p = run(e, h, x, x, 48, [](size_t at, Settings& z) { z.hold = at < size_t(2.5f * sr); });
+        const size_t late = size_t(p.env.size() - 60);
+        std::printf("  Hold before the first hit: push %.2f after 0.4 s of rest, %.2f after the hit, %.2f long after\n", p.env[400], p.env[700], p.env[late]);
+        check(p.env[400] == 0 && p.env[700] > .2f && p.env[1400] >= p.env[700], "Hold pressed in silence: the next hit is held");
+        h.flip = 1; e.prepare(sr); p = run(e, h, x, x, 48, [](size_t, Settings& z) { z.hold = true; });
+        check(p.env[1400] <= p.env[700] && p.env[1400] < .8f, "Flip: held just the same, upside down");
     }
 
     std::printf("flutter: statistics over 120 s\n");

@@ -27,7 +27,7 @@ class Mirrorz : public mpc::Plugin
         mpc::PluginInfo i;
         i.name = "Mirrorz"; i.vendor = "GreasyCratez";
         i.uniqueId = MPC_FOURCC('M', 'r', 'r', 'z');
-        i.version = 1000; i.isInstrument = false;
+        i.version = 1010; i.isInstrument = false;
         i.numInputs = i.numOutputs = 2; i.tailSamples = 44100;
         return i;
     }
@@ -54,7 +54,7 @@ public:
         addParam(mpc::intParam("width", "Width", 0, 100, 0, ""));
         addParam(mpc::intParam("low_keep", "Low Keep", 0, 100, 0, ""));             // lows stay unshifted
         addParam(mpc::intParam("tone", "Tone", 0, 100, 50, ""));
-        addParam(mpc::boolParam("hold", "Hold", false));                             // freezes the bend where it is
+        addParam(mpc::boolParam("hold", "Hold", false));                             // keeps the push: the biggest one since it was pressed
         addParam(mpc::boolParam("shift_free", "Shift Free", false));                    // Shift: no semitone steps
         addParam(mpc::intParam("b_blind", "Blind", 0, 100, 0, ""));                 // the covering head fades out
         addParam(mpc::intParam("b_stuck", "Stuck", 0, 100, 0, ""));                 // the ramp sticks

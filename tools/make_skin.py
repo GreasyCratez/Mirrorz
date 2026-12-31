@@ -149,12 +149,16 @@ def face_widgets():
     return wg
 
 
-def extra_widgets():
+def extra_widgets(face):
     """The parts that are ours to place: the two voices, and the toggle's touch areas."""
     film, box = lines_strip()
     out = [dict(kind="film", name="voice lines", param="Amount", box=box, strip="voices.png", frames=LINE_FRAMES, film=film)]
     # the toggle steps on one tap: one touch area per choice, stacked; only the one of the present choice is there, and it picks the next
     x, y = F.TOGGLE
+    # Shift Free only works in Shift: in the other two modes a dark key takes its place and says so (a tap there changes nothing)
+    key = next(w for w in face if w["param"] == "Shift Free")
+    for i in range(2):
+        out.append(dict(kind="cover", param="Mode", idx=i, n=3, box=key["box"], key=key))
     for i in range(3):
         out.append(dict(kind="next", param="Mode", idx=i, n=3, box=CH.rect(x - 34, y - 38, 68, 64)))
     return out
@@ -210,9 +214,12 @@ def build_tui(face, extra, cell_defs):
                                   R % (w["x"], w["y"], w["w"], w["h"]), "No", "Hide", "Always", remap=remap))
         elif w["kind"] == "lever":                         # the toggle's picture; its touch areas come last
             children.append(entry(w["id"], "Image", film_image(w["strip"], w["frames"]), R % tuple(w["box"]), "No", "Hide", "Always", remap=remap))
-        else:
-            children.append(skin.entry_for(w, H, remap))
+        else:                                              # the Shift Free key is there in Shift only; its covers are there in the other modes
+            children.append(skin.entry_for(w, H, remap, ["IndexedEnabling/2/3/" + H("Mode")] if w["param"] == "Shift Free" else None))
     for w in extra:
+        if w["kind"] == "cover":
+            children.append(entry("%s cover %d" % (w["key"]["param"], w["idx"]), "Button", button_data("key_shift_only.png", "key_shift_only.png", w["idx"], w["n"]), R % tuple(w["box"]),
+                                  "No", "Hide", "Always", remap=[("Data", H(w["param"]))], invalidating=["IndexedEnabling/%d/%d/%s" % (w["idx"], w["n"], H(w["param"]))]))
         if w["kind"] == "next":
             children.append(entry("%s next %d" % (w["param"], w["idx"]), "Button", button_data("clear.png", "clear.png", (w["idx"] + 1) % w["n"], w["n"]), R % tuple(w["box"]),
                                   "No", "Hide", "Always", remap=[("Data", H(w["param"]))], invalidating=["IndexedEnabling/%d/%d/%s" % (w["idx"], w["n"], H(w["param"]))]))
@@ -259,8 +266,11 @@ def render_preview(bg, face, extra, assets, rects=(), demo=None, texts=None):
         if w["kind"] == "legend":
             on = int(round(norm(w["param"]) * (w["n"] - 1))) == w["idx"]
             im.alpha_composite(assets[w["img"] + ("_on.png" if on else "_off.png")], (w["x"], w["y"]))
-        else:
+        elif w["param"] != "Shift Free" or int(round(norm("Mode") * 2)) == 2:
             skin.preview(im, w, assets, norm, text.get(w["param"], ""), font(21), VALUE_COL)
+    for w in extra:
+        if w["kind"] == "cover" and int(round(norm("Mode") * 2)) == w["idx"]:
+            im.alpha_composite(assets["key_shift_only.png"], tuple(w["box"][:2]))
     for q in rects:
         x, y, w_, h = map(int, q.split())
         ImageDraw.Draw(im).rounded_rectangle([x, y, x + w_, y + h], radius=10, outline=(255, 162, 26, 255), width=3)
@@ -293,7 +303,7 @@ def main():
     global CH
     CH = stomp3d.Chassis(CHASSIS)
     face = skin.place(CH, face_widgets())
-    extra = extra_widgets()
+    extra = extra_widgets(face)
     if os.path.isdir(a.out):
         shutil.rmtree(a.out)
     os.makedirs(a.out)
@@ -309,6 +319,9 @@ def main():
     for w in extra:
         if "film" in w:
             save(w["strip"], w["film"])
+    key = next(w for w in face if w["param"] == "Shift Free")
+    st, _, _ = CH.text_on_key(skin.ident(key), ["SHIFT ONLY"], FONT_SEMI, [19], (150, 146, 142), (150, 146, 142))
+    save("key_shift_only.png", skin._trim(stomp3d.frame(st, 0, 2), key))
     bg = CH.background()
     bg.convert("RGB").save(os.path.join(a.out, "bg_pedal.png"), optimize=True)
     bg_bent = bent_board.render_page(bent_spec.SPEC)

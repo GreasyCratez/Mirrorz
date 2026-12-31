@@ -310,7 +310,10 @@ private:
         const float wild = clampf((an - .8f) * 5, 0, 1);
         if (wild > 0 && e > 0) e = clampf(e + wild * .35f * (clampf((20 * std::log10(raw + 1e-9f) - thr) / 24, 0, 1) - e) * 2.f, 0, 1);
         if (s.flip > 0) e += s.flip * ((1 - e) - e);                               // bend: envelope upside down
+        // Hold keeps the push. A bigger one still gets in and stays, so pressing it between two notes holds the next one too.
+        const float rest = clampf(s.flip, 0, 1);                                   // where the push sits in silence
         if (!s.hold) envOut = an > 0 ? e : 0;
+        else if (an > 0 && std::fabs(e - rest) > std::fabs(envOut - rest)) envOut = e;
 
         // Flutter: a smoothed sample-and-hold whose own output speeds and slows its clock
         if (!s.hold)
