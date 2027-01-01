@@ -191,6 +191,32 @@ int main()
         check(p.env[1400] <= p.env[700] && p.env[1400] < .8f, "Flip: held just the same, upside down");
     }
 
+    std::printf("Hold: the voices freeze\n");
+    for (float rate : {44100.f, 48000.f})
+    {
+        // a note that ends at 2 s; Hold from 1.5 s to 6 s; another note, 620 Hz, plays from 4 s to 5 s
+        const size_t n = size_t(9 * rate); V x(n, 0.f);
+        for (size_t i = 0; i < n; i++) { const float t = i / rate; if (t < 2) x[i] = .3f * std::sin(6.2831853f * 330 * t) * std::min(1.f, (2 - t) / .01f); else if (t > 4 && t < 5) x[i] = .3f * std::sin(6.2831853f * 620 * t) * std::min({1.f, (t - 4) / .01f, (5 - t) / .01f}); }
+        for (int mode : {Detune, Flutter, Shift})
+        {
+            Out o[2];
+            for (int h : {0, 1}) { Settings s = wetOnly(); s.mode = mode; s.amount = .4f; s.animate = .38f; Engine z; z.prepare(rate); o[h].l = x; o[h].r = x;
+                for (size_t at = 0; at + 128 <= n; at += 128) { s.hold = h && at >= size_t(1.5f * rate) && at < size_t(6 * rate); z.process(s, &x[at], &x[at], &o[h].l[at], &o[h].r[at], 128); } }
+            auto lev = [&](const V& v, float a, float b) { return rms(v, size_t(a * rate), size_t(b * rate)); };
+            auto jump = [&](const V& v, float a, float b) { float m = 0; for (size_t i = size_t(a * rate); i < size_t(b * rate); i++) m = std::max(m, std::fabs(v[i + 1] - 2 * v[i] + v[i - 1])); return m; };
+            const float live = lev(o[0].l, .5f, 1.4f), off = lev(o[0].l, 2.6f, 3.9f), kept = lev(o[1].l, 2.6f, 3.9f), later = lev(o[1].l, 5.2f, 5.9f), gone = lev(o[1].l, 6.5f, 8.5f);
+            std::printf("  %.0f Hz, mode %d: playing %.4f; note over: %.6f without Hold, %.4f with, %.4f 3 s later; %.6f after letting go; roughest %.4f playing, %.4f held, %.4f at release\n", rate, mode, live, off, kept, later, gone, jump(o[0].l, .5f, 1.4f), jump(o[1].l, 1.45f, 5.9f), jump(o[1].l, 5.95f, 6.4f));
+            check(off < 1e-4f && kept > .5f * live && kept < 1.5f * live, "the sound stays when the note is over");
+            check(later > .8f * kept && later < 1.25f * kept, "it neither fades nor grows, and new notes do not get in");
+            check(gone < 1e-4f, "it ends when Hold goes off");
+            check(jump(o[1].l, 1.45f, 6.4f) < 1.7f * jump(o[0].l, .5f, 1.4f), "no click going in, round the loop, or going out");
+        }
+        // pressed in silence, then one short hit
+        V y(n, 0.f); for (size_t i = size_t(1 * rate); i < size_t(1.1f * rate); i++) y[i] = .4f * std::sin(6.2831853f * 220 * (i / rate)) * std::sin(3.14159f * (i / rate - 1) / .1f);
+        Settings s = wetOnly(); s.hold = true; s.amount = .3f; Engine z; z.prepare(rate); V a = y, b = y; z.process(s, y.data(), y.data(), a.data(), b.data(), int(n));
+        check(rms(a, size_t(5 * rate), size_t(8 * rate)) > .01f && z.holding(), "pressed in silence: the next hit is caught and repeats");
+    }
+
     std::printf("flutter: statistics over 120 s\n");
     {
         for (float an : {0.f, .34f, .61f, 1.f})
@@ -286,7 +312,7 @@ int main()
                 z.process(s, l.data(), r.data(), a.data(), b.data(), 256);
                 for (int i = 0; i < 256; i++) { fine = fine && std::isfinite(a[i]) && std::isfinite(b[i]); if (k % 50 > 3) worst = std::max(worst, std::fabs(a[i])); }
             }
-            s.loop = 1; s.mix = 1; s.blind = s.stuck = 0; std::fill(l.begin(), l.end(), 0.f);
+            s.hold = false; s.loop = 1; s.mix = 1; s.blind = s.stuck = 0; std::fill(l.begin(), l.end(), 0.f);
             for (int k = 0; k < int(8 * rate / 256); k++) z.process(s, l.data(), l.data(), a.data(), b.data(), 256);
             for (float v : a) tail = std::max(tail, std::fabs(v));
         }

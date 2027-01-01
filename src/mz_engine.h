@@ -191,6 +191,7 @@ public:
         stuckPh = 0; stuckNow = false; stuckSeed = 0x1234567u;
         rat[0] = rat[1] = tgt[0] = tgt[1] = 1;
         st = 0; zone = -1; shiftSt = 0; holdCount = 0;
+        caught = false; frozen = 0; heard = 0; quiet = kLoop;
         first = true;
     }
 
@@ -198,6 +199,7 @@ public:
 
     // what the tests and nothing else look at
     float envelope() const { return envOut; }
+    bool holding() const { return caught; }
     float flutter() const { return lfo; }
     float semitonesUp() const { return 12 * std::log2(tgt[0]); }
     float semitonesDown() const { return 12 * std::log2(tgt[1]); }
@@ -288,6 +290,7 @@ public:
 private:
     static constexpr int kDown = 32, kUp = 24;
     static constexpr unsigned kSize = 16384, kMask = kSize - 1;
+    static constexpr int kLoop = 13104, kSeam = 2048;         // Hold: 0.4 s goes round, 62 ms of crossfade (at 32.768 kHz)
 
     float rnd(uint32_t& q) { q ^= q << 13; q ^= q >> 17; q ^= q << 5; return (q >> 8) * (1.f / 16777216.f); }
 
@@ -310,10 +313,10 @@ private:
         const float wild = clampf((an - .8f) * 5, 0, 1);
         if (wild > 0 && e > 0) e = clampf(e + wild * .35f * (clampf((20 * std::log10(raw + 1e-9f) - thr) / 24, 0, 1) - e) * 2.f, 0, 1);
         if (s.flip > 0) e += s.flip * ((1 - e) - e);                               // bend: envelope upside down
-        // Hold keeps the push. A bigger one still gets in and stays, so pressing it between two notes holds the next one too.
+        // Hold keeps the push with the sound: until the sound is caught a bigger one still gets in, then it stands still.
         const float rest = clampf(s.flip, 0, 1);                                   // where the push sits in silence
         if (!s.hold) envOut = an > 0 ? e : 0;
-        else if (an > 0 && std::fabs(e - rest) > std::fabs(envOut - rest)) envOut = e;
+        else if (!caught && an > 0 && std::fabs(e - rest) > std::fabs(envOut - rest)) envOut = e;
 
         // Flutter: a smoothed sample-and-hold whose own output speeds and slows its clock
         if (!s.hold)
@@ -367,12 +370,20 @@ private:
     // One sample at 32.768 kHz: write the line, read it with two heads per voice.
     void voices(const Settings& s, const float x[2], float y[2])
     {
+        // Hold freezes what the voices read: the last 0.4 s goes round in the line. Pressed in silence, or right after a note
+        // began, it waits until there are 0.4 s with sound in them.
+        quiet = std::max(std::fabs(x[0]), std::fabs(x[1])) > .002f ? 0 : std::min(quiet + 1, kLoop);
+        heard = quiet >= kLoop ? 0 : std::min(heard + 1, kLoop);
+        if (!s.hold) caught = false;
+        else if (heard >= kLoop) caught = true;
+        frozen = clampf(frozen + (caught ? 1.f : -1.f) / kSeam, 0, 1);
         for (int c = 0; c < 2; ++c)
         {
             float in = x[c];
             if (s.loop > 0) in = soft(in + .72f * s.loop * fb[c]);
             if (s.bits != Full) { const float q = s.bits == Eight ? 64.f : 10.f; in = std::floor(in * q + .5f) / q; }
-            line[c][w & kMask] = in;
+            // the input fades into the start of the loop, so the seam is smooth and is part of the loop from then on
+            line[c][w & kMask] = frozen > 0 ? in + (line[c][(w - unsigned(kLoop)) & kMask] - in) * frozen : in;
         }
         float v[2][2];                                    // [voice][channel]
         for (int k = 0; k < 2; ++k)
@@ -430,7 +441,9 @@ private:
     float keep[2]{}, toneS[2]{}, fb[2]{}, held[2]{};
     unsigned w = 0;
     float acc = 0;
-    int ctl = 0, holdCount = 0;
+    int ctl = 0, holdCount = 0, heard = 0, quiet = kLoop;
+    bool caught = false;
+    float frozen = 0;
     float ph[2] = {.5f, .5f}, rat[2] = {1, 1}, tgt[2] = {1, 1};
     float env = 0, envOut = 0, raw = 0, rawFall = .99f, atkK = .1f, relK = .001f;
     float lfoPh = 0, lfoFrom = 0, lfoTo = 0, lfo = 0, lfo1 = 0, stuckPh = 0, st = 0, shiftSt = 0;
